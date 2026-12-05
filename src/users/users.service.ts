@@ -5,18 +5,22 @@ import { Repository } from 'typeorm';
 import { User } from './user.entity.js';
 import bcrypt from 'bcryptjs';
 import { LoginDTO } from './dtos/login.dto.js';
+import { JwtService } from '@nestjs/jwt';
+import { UserType } from '../utils/enums.js';
+import { accessTokenType, JWTPayloadType } from '../utils/types.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User) private readonly usersRepository: Repository<User>,
+    private readonly jwtService: JwtService,
   ) {}
   /**
    * Create new user
    * @param registerDto data for creating new user
    * @returns JWT (access token)
    */
-  public async register(registerDto: RegisterDTO) {
+  public async register(registerDto: RegisterDTO): Promise<accessTokenType> {
     const { email, password, username } = registerDto;
     const userFromDB = await this.usersRepository.findOne({ where: { email } });
     if (!userFromDB) throw new BadRequestException('User already exist');
@@ -28,7 +32,13 @@ export class UsersService {
       password: hashedPassword,
     });
     newUser = await this.usersRepository.save(newUser);
-    return newUser;
+
+    const accessToken = await this.generateJWT({
+      id: newUser.id,
+      userType: newUser.userType,
+    });
+
+    return { accessToken };
   }
 
   /**
@@ -36,7 +46,7 @@ export class UsersService {
    * @param loginDto for logging a user
    * @returns existed user (access token)
    */
-  public async login(loginDto: LoginDTO) {
+  public async login(loginDto: LoginDTO): Promise<accessTokenType> {
     const { email, password } = loginDto;
     const user = await this.usersRepository.findOne({ where: { email } });
     if (!user) throw new BadRequestException('Invalid email or password');
@@ -44,6 +54,15 @@ export class UsersService {
     const isPasswordMatch = await bcrypt.compare(password, user.password);
     if (!isPasswordMatch)
       throw new BadRequestException('invalid email or password');
-    return user;
+
+    const accessToken = await this.generateJWT({
+      id: user.id,
+      userType: user.userType,
+    });
+    return { accessToken };
+  }
+
+  private generateJWT(payload: JWTPayloadType): Promise<string> {
+    return this.jwtService.signAsync(payload);
   }
 }
