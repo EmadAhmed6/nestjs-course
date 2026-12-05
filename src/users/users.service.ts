@@ -4,15 +4,21 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './user.entity.js';
 import bcrypt from 'bcryptjs';
+import { LoginDTO } from './dtos/login.dto.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User) private readonly usersRepository: Repository<User>,
   ) {}
+  /**
+   * Create new user
+   * @param registerDto data for creating new user
+   * @returns JWT (access token)
+   */
   public async register(registerDto: RegisterDTO) {
     const { email, password, username } = registerDto;
-    const userFromDB = await this.usersRepository.find({ where: { email } });
+    const userFromDB = await this.usersRepository.findOne({ where: { email } });
     if (!userFromDB) throw new BadRequestException('User already exist');
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -23,5 +29,21 @@ export class UsersService {
     });
     newUser = await this.usersRepository.save(newUser);
     return newUser;
+  }
+
+  /**
+   * login an existing user
+   * @param loginDto for logging a user
+   * @returns existed user (access token)
+   */
+  public async login(loginDto: LoginDTO) {
+    const { email, password } = loginDto;
+    const user = await this.usersRepository.findOne({ where: { email } });
+    if (!user) throw new BadRequestException('Invalid email or password');
+
+    const isPasswordMatch = await bcrypt.compare(password, user.password);
+    if (!isPasswordMatch)
+      throw new BadRequestException('invalid email or password');
+    return user;
   }
 }
