@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { RegisterDTO } from './dtos/register.dto.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -6,7 +10,6 @@ import { User } from './user.entity.js';
 import bcrypt from 'bcryptjs';
 import { LoginDTO } from './dtos/login.dto.js';
 import { JwtService } from '@nestjs/jwt';
-import { UserType } from '../utils/enums.js';
 import { accessTokenType, JWTPayloadType } from '../utils/types.js';
 
 @Injectable()
@@ -60,6 +63,12 @@ export class UsersService {
       userType: user.userType,
     });
     return { accessToken };
+  }
+
+  public async getCurrentUser(id: number) {
+    const user = await this.usersRepository.findOne({ where: { id } });
+    if (!user) throw new NotFoundException('user not found');
+    return user;
   }
 
   private generateJWT(payload: JWTPayloadType): Promise<string> {
